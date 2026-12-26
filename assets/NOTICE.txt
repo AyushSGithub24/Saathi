@@ -1,0 +1,14 @@
+Saathi wake detection
+
+Pretrained Alexa v0.1 (user supplied), melspectrogram and embedding model,
+from openWakeWord v0.5.1, David Scripka and contributors.
+https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1
+Only the mel model default input length was set to 1760 for Android.
+The supplied Alexa and embedding models are unchanged.
+Models licensed CC BY-NC-SA 4.0
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+For personal, noncommercial use. No Amazon or Dicio affiliation.
+
+TensorFlow Lite 2.16.1, Google and the TensorFlow Authors, Apache 2.0.
+See bundled licenses. The microphone stream is evaluated locally until a
+wake event. Command recognition uses the device speech service.
