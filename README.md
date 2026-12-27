@@ -4,7 +4,7 @@ Saathi is a lightweight Hindi and English voice assistant for Android 8 and newe
 
 ## Install
 
-Download [Saathi v1.9.3](https://github.com/AyushSGithub24/Saathi/raw/refs/tags/v1.9.3/Saathi-1.9.3.apk) and open the APK on Android, or install from PowerShell with ADB.
+Open the [Saathi v1.9.3 release page](https://github.com/AyushSGithub24/Saathi/releases/tag/v1.9.3) and download **Saathi-1.9.3.apk** under **Assets**. Open the APK on Android, or install from PowerShell with ADB.
 
     adb devices
     adb -s SERIAL install -r .\Saathi-1.9.3.apk
