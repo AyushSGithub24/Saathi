@@ -45,6 +45,14 @@ final class ListeningPause {
     }
   }
 
+  void holdForReply() {
+    begin();
+    if (!owned) return;
+    waits = 0;
+    // Some engines start playback asynchronously after the reply is queued.
+    ui.postDelayed(restore, 1500);
+  }
+
   // Android may count the spoken confirmation as music. Do not mistake it
   // for an external player that already resumed.
   private void restoreAfterSpeech() {
@@ -67,7 +75,9 @@ final class ListeningPause {
     ui.removeCallbacks(restore);
     if (!owned) return;
     owned=false;
-    if (!audio.isMusicActive() && audio.getMode()==AudioManager.MODE_NORMAL)
+    // Android's music-active flag can remain set by the TTS audio track.
+    // PLAY is explicit, so it does not toggle an already playing session.
+    if (audio.getMode()==AudioManager.MODE_NORMAL)
       media(audio,KeyEvent.KEYCODE_MEDIA_PLAY);
   }
 }

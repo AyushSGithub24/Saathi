@@ -57,7 +57,8 @@ public final class Alerts extends BroadcastReceiver {
     t.set(Calendar.MINUTE, cmd.value % 60);
     t.set(Calendar.SECOND, 0);
     t.set(Calendar.MILLISECOND, 0);
-    if (t.getTimeInMillis() <= System.currentTimeMillis()) t.add(Calendar.DATE, 1);
+    if ("tomorrow".equals(cmd.query) || t.getTimeInMillis() <= System.currentTimeMillis())
+      t.add(Calendar.DATE, 1);
     return t.getTimeInMillis();
   }
 

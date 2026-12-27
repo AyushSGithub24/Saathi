@@ -113,11 +113,12 @@ public final class Main extends Activity {
     super.onCreate(state);
     p = Alerts.prefs(this);
     cloud = new CloudVoice(this);
-    pause = new ListeningPause(this, () -> cloud.speaking || ready && tts.isSpeaking());
+    pause = new ListeningPause(this, () -> cloud.speaking || replyPlayback.active() || ready && tts.isSpeaking());
     hi = p.getBoolean("hi", false);
     music = new Music(this);
     Ring.channel(this);
     tts = new TextToSpeech(this, result -> ready = result == TextToSpeech.SUCCESS);
+    tts.setOnUtteranceProgressListener(replyPlayback);
     boolean wide =
         getResources().getConfiguration().screenWidthDp >= 520
             && getResources().getConfiguration().orientation == 2;
@@ -148,6 +149,8 @@ public final class Main extends Activity {
     add(top, btn("Setup", PANEL, this::setup), 48, 1.2f);
     status = label(tr("What can I do for you?", "मैं क्या करूँ?"), 19, INK);
     status.setMinHeight(dp(56));
+    status.setMaxLines(4);
+    status.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
     add(left, status, -1, 0);
     speak = btn(tr("Tap to speak", "बोलने के लिए दबाएँ"), MINT, this::listen);
     speak.setTextSize(20);
@@ -226,20 +229,26 @@ public final class Main extends Activity {
 
   void say(String message) {
     status.setText(message);
+    status.scrollTo(0, 0);
     if (!p.getBoolean("talk",true)) return;
+    if (Ring.active.isEmpty()) pause.holdForReply();
     if (cloud.output()) {
-      cloud.speak(message,hi, reason -> {
+      cloud.speak(message,SpokenText.hindi(message), reason -> {
         status.setText(message+"\nElevenLabs · "+reason);
         systemVoice(message);
       });
     } else systemVoice(message);
   }
 
+  final ReplyPlayback replyPlayback = new ReplyPlayback();
+
   void systemVoice(String message) {
     if (ready
         && p.getBoolean("talk", true)
-        && tts.setLanguage(Locale.forLanguageTag(hi ? "hi-IN" : "en-IN")) >= 0)
-      tts.speak(message.split("  ·  ")[0], TextToSpeech.QUEUE_FLUSH, null, "result");
+        && tts.setLanguage(Locale.forLanguageTag(SpokenText.hindi(message) ? "hi-IN" : "en-IN")) >= 0) {
+      if (Ring.active.isEmpty()) pause.holdForReply();
+      replyPlayback.speak(tts,message.split("  ·  ")[0]);
+    }
   }
 
   void listen() {
@@ -344,6 +353,10 @@ public final class Main extends Activity {
     music.close();
     if (ready) tts.stop();
     Command cmd = Command.parse(raw);
+    String deviceReply = DeviceCommands.run(this,cmd,hi);
+    if (deviceReply != null) { say(deviceReply); return; }
+    String routed = Fossify.route(this,cmd,hi);
+    if (routed != null) { say(routed); return; }
     switch (cmd.action) {
       case PLAY:
         media(KEYCODE_MEDIA_PLAY, tr("Play", "चलाओ"));
@@ -381,12 +394,14 @@ public final class Main extends Activity {
         }
         break;
       case ASK:
-        if (!p.getBoolean("questions",false) || !p.contains(SpeechApi.GROQ)) {
-          status.setText(tr("Enable Ask in Setup → Optional.", "क्लाउड वॉइस में पूछो चालू करें।"));
+      case JOKE:
+        if (cmd.action == Command.Action.ASK && !p.contains(Gemini.KEY)
+            && (!p.getBoolean("questions",false) || !p.contains(SpeechApi.GROQ))) {
+          say(tr("Add a question provider in Setup.", "सेटअप में सवाल की सेवा जोड़ें।"));
           break;
         }
         fetch(() -> {
-          try { return SpeechApi.ask(p,cmd.query,hi); }
+          try { return Gemini.respond(p,cmd,hi); }
           catch (Exception e) { return e instanceof SpeechApi.Failure ? e.getMessage() :
               tr("Question service unavailable.","सवाल सेवा उपलब्ध नहीं है।"); }
         });
@@ -423,6 +438,8 @@ public final class Main extends Activity {
   }
 
   void setAlert(Command cmd) {
+    String routed = Fossify.route(this,cmd,hi);
+    if (routed != null) { say(routed); return; }
     if (Build.VERSION.SDK_INT >= 33
         && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 4);
@@ -680,6 +697,12 @@ public final class Main extends Activity {
     Button provider = btn(RecognizerChoice.label(this),MINT,() -> {});
     provider.setOnClickListener(v -> RecognizerChoice.choose(this,provider));
     add(box,provider,48,0);
+    CheckBox clockChoice = new CheckBox(this);
+    clockChoice.setText(tr("Use Fossify Clock","Fossify Clock इस्तेमाल करें"));
+    clockChoice.setChecked(p.getBoolean(Fossify.KEY,false));
+    add(box,clockChoice,48,0);
+    add(box,label(tr("Keep Saathi open to send new alerts. Stop them in Fossify. Existing Saathi alerts stay here.",
+        "नए अलर्ट के लिए साथी खुला रखें। उन्हें Fossify में बंद करें। पुराने अलर्ट यहीं रहेंगे।"),14,MUTED),-2,0);
     add(box, btn(tr("Optional · Ask + ElevenLabs","वैकल्पिक · पूछो + ElevenLabs"),
         PANEL, () -> SpeechSettings.open(this)), 48, 0);
     add(box, city, 48, 0);
@@ -738,6 +761,7 @@ public final class Main extends Activity {
               SharedPreferences.Editor e =
                   p.edit()
                       .putString("city", city.getText().toString().trim())
+                      .putBoolean(Fossify.KEY,clockChoice.isChecked())
                       .putBoolean("talk", talk.isChecked());
               String name = Command.clean(alias.getText().toString()),
                   link = url.getText().toString().trim();

@@ -33,6 +33,10 @@ final class BackgroundCommands {
   void run(Command cmd) {
     close();
     boolean hi = service.hindi();
+    String deviceReply = DeviceCommands.run(service,cmd,hi);
+    if (deviceReply != null) { service.reply(deviceReply); return; }
+    String routed = Fossify.route(service,cmd,hi);
+    if (routed != null) { service.reply(routed); return; }
     music = new Music(service,hi,service::display,service::reply);
     switch (cmd.action) {
       case PLAY: music.key(KEYCODE_MEDIA_PLAY); break;
@@ -74,10 +78,11 @@ final class BackgroundCommands {
         answer("Alarm stopped","अलार्म बंद");
         break;
       case ASK:
+      case JOKE:
         int turn = request;
         web.submit(() -> {
           try {
-            String answer=SpeechApi.ask(prefs,cmd.query,hi);
+            String answer=Gemini.respond(prefs,cmd,hi);
             ui.post(() -> { if (turn==request) service.reply(answer); });
           } catch (Exception ex) {
             ui.post(() -> { if (turn==request) answer("Check question settings or quota.","सवाल की सेटिंग जाँचें।"); });
@@ -87,7 +92,7 @@ final class BackgroundCommands {
       case WEATHER:
       case AQI:
         String city = cmd.query.isEmpty() ? prefs.getString("city","") : cmd.query;
-        if (city.isEmpty()) { open(); break; }
+        if (city.isEmpty()) { answer("Say the city, for example AQI in Noida.","शहर का नाम बोलें, जैसे नोएडा का एक्यूआई।"); break; }
         int token = request;
         web.submit(() -> {
           try {

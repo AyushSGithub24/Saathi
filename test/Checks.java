@@ -66,13 +66,11 @@ public final class Checks {
     check(
         UNKNOWN,
         "",
-        "hello",
         "timer 0 minutes",
         "alarm 27",
         "alarm 13pm",
         "alarm 8:66",
         "alarm 1:2",
-        "alarm tomorrow 4pm",
         "set time for 5",
         "set time for 5 pm",
         "alarm 7:30 in 5 minutes",

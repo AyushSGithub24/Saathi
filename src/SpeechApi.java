@@ -37,8 +37,8 @@ final class SpeechApi {
     JSONArray messages=new JSONArray()
         .put(new JSONObject().put("role","system").put("content",instructions))
         .put(new JSONObject().put("role","user").put("content",question));
-    JSONObject body=new JSONObject().put("model","llama-3.3-70b-versatile").put("messages",messages)
-        .put("temperature",0.2).put("max_completion_tokens",110);
+    JSONObject body=new JSONObject().put("model","openai/gpt-oss-20b").put("messages",messages)
+        .put("temperature",0.2).put("reasoning_effort","low").put("max_completion_tokens",384);
     byte[] result=post(p,"qa","https://api.groq.com/openai/v1/chat/completions","application/json",
         body.toString().getBytes(StandardCharsets.UTF_8),1);
     String text=new JSONObject(new String(result,StandardCharsets.UTF_8)).getJSONArray("choices")

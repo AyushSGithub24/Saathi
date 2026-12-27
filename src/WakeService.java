@@ -74,6 +74,7 @@ public final class WakeService extends Service {
       lock.acquire();
       try { tone = new ToneGenerator(AudioManager.STREAM_MUSIC,50); } catch (RuntimeException ignored) {}
       tts = new TextToSpeech(this, result -> ready = result == TextToSpeech.SUCCESS);
+      tts.setOnUtteranceProgressListener(replyPlayback);
       background = new BackgroundCommands(this,web,ui);
       arm();
     } catch (RuntimeException e) { failed(); }
@@ -102,11 +103,13 @@ public final class WakeService extends Service {
 
   private boolean speaking() {
     Main main = visible.get();
-    return cloud.speaking || (ready && tts.isSpeaking()) || (main != null && (main.cloud.speaking || main.ready && main.tts.isSpeaking()));
+    return cloud.speaking || replyPlayback.active() || (ready && tts.isSpeaking())
+        || (main != null && (main.cloud.speaking || main.replyPlayback.active() || main.ready && main.tts.isSpeaking()));
   }
 
   private void record() {
     AudioRecord mic = null;
+    android.media.audiofx.AcousticEchoCanceler echo = null;
     boolean match = false;
     try {
       if (model == null) model = new WakeModel(this);
@@ -114,8 +117,16 @@ public final class WakeService extends Service {
       model.reset();
       int min = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
       if (min < 0) throw new IllegalStateException();
-      mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,
+      boolean cancelEcho = android.media.audiofx.AcousticEchoCanceler.isAvailable();
+      mic = new AudioRecord(cancelEcho ? MediaRecorder.AudioSource.VOICE_COMMUNICATION
+          : MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,
           AudioFormat.ENCODING_PCM_16BIT,Math.max(min,10240));
+      if (cancelEcho) {
+        try {
+          echo = android.media.audiofx.AcousticEchoCanceler.create(mic.getAudioSessionId());
+          if (echo != null) echo.setEnabled(true);
+        } catch (RuntimeException ignored) {}
+      }
       mic.startRecording();
       if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException();
       ui.post(() -> {
@@ -138,6 +149,7 @@ public final class WakeService extends Service {
     } catch (Exception | LinkageError e) {
       if (capture) ui.post(this::failed);
     } finally {
+      if (echo != null) echo.release();
       if (mic != null) {
         try { mic.stop(); } catch (IllegalStateException ignored) {}
         mic.release();
@@ -243,13 +255,17 @@ public final class WakeService extends Service {
     if (ended) return;
     display(message);
     if (!Alerts.prefs(this).getBoolean("talk",true)) return;
-    if (cloud.output()) cloud.speak(message,hindi(), reason -> systemReply(message));
+    if (Ring.active.isEmpty()) pause.holdForReply();
+    if (cloud.output()) cloud.speak(message,SpokenText.hindi(message), reason -> systemReply(message));
     else systemReply(message);
   }
+  private final ReplyPlayback replyPlayback = new ReplyPlayback();
   void systemReply(String message) {
     if (ready && Alerts.prefs(this).getBoolean("talk",true) &&
-        tts.setLanguage(Locale.forLanguageTag(hindi() ? "hi-IN" : "en-IN")) >= 0)
-      tts.speak(message.split("  ·  ")[0],TextToSpeech.QUEUE_FLUSH,null,"wake");
+        tts.setLanguage(Locale.forLanguageTag(SpokenText.hindi(message) ? "hi-IN" : "en-IN")) >= 0) {
+      if (Ring.active.isEmpty()) pause.holdForReply();
+      replyPlayback.speak(tts,message.split("  ·  ")[0]);
+    }
   }
 
   public void onDestroy() {

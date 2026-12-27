@@ -3,6 +3,13 @@ package in.saathi.voice;
 import java.util.regex.*;
 
 final class SpokenText {
+  static boolean hindi(String message) {
+    for (int i = 0; i < message.length(); i++) {
+      char c = message.charAt(i);
+      if (c >= '\u0900' && c <= '\u097f') return true;
+    }
+    return false;
+  }
   static String format(String message, boolean hi) {
     String text=message.split("  ·  ")[0].replace(" · ",", ").replace(", IN\n",", ")
         .replace("°C",hi ? " डिग्री सेल्सियस" : " degrees Celsius")

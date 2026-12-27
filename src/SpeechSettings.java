@@ -7,6 +7,22 @@ import android.view.*;
 import android.widget.*;
 
 final class SpeechSettings {
+  static EditText limit(Main m, String label, String key, int fallback) {
+    EditText field = m.field(label);
+    field.setInputType(InputType.TYPE_CLASS_NUMBER);
+    field.setText(Integer.toString(m.p.getInt(key,fallback)));
+    return field;
+  }
+
+  static boolean saveLimit(EditText field, String key, SharedPreferences.Editor changes) {
+    String value = field.getText().toString().trim();
+    if (!value.matches("[0-9]{1,5}")) {
+      field.setError("Enter 0 to 99999");
+      return false;
+    }
+    changes.putInt(key,Integer.parseInt(value));
+    return true;
+  }
   static EditText password(Main m,String name, String provider) {
     EditText e=m.field(m.p.contains(provider) ? name+" • saved" : name+" API key");
     e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -43,6 +59,22 @@ final class SpeechSettings {
         "पूछो / Ask • सवाल Groq को भेजें (30 प्रतिदिन)"));
     ask.setChecked(m.p.getBoolean("questions",false));
     m.add(box,ask,-1,0);
+    CheckBox fallback = new CheckBox(m);
+    fallback.setText(m.tr("Use Groq for questions when Gemini reaches a limit",
+        "Gemini की सीमा पूरी होने पर सवाल Groq को भेजें"));
+    fallback.setChecked(m.p.getBoolean(Gemini.GROQ_FALLBACK,false));
+    m.add(box,fallback,-1,0);
+    EditText gemini=password(m,"Gemini",Gemini.KEY);
+    m.add(box,m.label(m.tr("Gemini handles Ask and jokes when a key is saved. Only text is sent. Provider quotas apply.",
+        "कुंजी सेव होने पर Gemini सवाल और चुटकुले संभालता है। सिर्फ टेक्स्ट भेजा जाता है।"),14,Main.MUTED),-1,0);
+    m.add(box,gemini,48,0);
+    m.add(box,m.label(GeminiBudget.usage(m.p),14,Main.MUTED),-1,0);
+    EditText day = limit(m,"Gemini requests per day",GeminiBudget.DAY_LIMIT,GeminiBudget.DEFAULT_DAY);
+    EditText month = limit(m,"Gemini requests per month",GeminiBudget.MONTH_LIMIT,GeminiBudget.DEFAULT_MONTH);
+    m.add(box,m.label(m.tr("Gemini requests per day and per month. Set either to 0 to pause Gemini.",
+        "प्रतिदिन और प्रतिमाह Gemini अनुरोध। Gemini रोकने के लिए 0 लिखें।"),14,Main.MUTED),-1,0);
+    m.add(box,day,48,0);
+    m.add(box,month,48,0);
     m.add(box,m.label(m.tr("2   ElevenLabs • spoken replies","2   ElevenLabs • जवाब"),17,Main.MINT),-1,0);
     m.add(box,m.label(m.tr("Sends reply text. Limit 9,000 characters/month on this device. Android voice is the backup.",
         "जवाब का टेक्स्ट भेजा जाएगा। महीने में 9,000 अक्षर। बैकअप में फ़ोन की आवाज़।"),14,Main.MUTED),-1,0);
@@ -59,12 +91,15 @@ final class SpeechSettings {
     dialog.getButton(-1).setOnClickListener(v -> {
       try {
         SharedPreferences.Editor edit=m.p.edit();
+        if (!saveLimit(day,GeminiBudget.DAY_LIMIT,edit) || !saveLimit(month,GeminiBudget.MONTH_LIMIT,edit)) return;
         if (!saveKey(groq,SpeechApi.GROQ,edit) || !saveKey(eleven,SpeechApi.ELEVEN,edit)) return;
+        if (!saveKey(gemini,Gemini.KEY,edit)) return;
         String value=voice.getText().toString().trim();
         if (value.isEmpty()) edit.remove(SpeechApi.VOICE);
         else if (value.matches("[A-Za-z0-9_-]{10,64}")) edit.putString(SpeechApi.VOICE,value);
         else { voice.setError("Enter a voice ID or clear this field"); return; }
-        edit.putBoolean("questions",ask.isChecked()).apply();
+        edit.putBoolean("questions",ask.isChecked())
+            .putBoolean(Gemini.GROQ_FALLBACK,fallback.isChecked()).apply();
         dialog.dismiss();
         Toast.makeText(m,m.tr("Speech settings saved","वॉइस सेटिंग सेव हो गई"),Toast.LENGTH_SHORT).show();
       } catch (Exception ex) {

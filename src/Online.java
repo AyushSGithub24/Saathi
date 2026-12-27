@@ -9,6 +9,10 @@ import org.json.*;
 
 final class Online {
   static JSONObject get(String url) throws Exception {
+    return new JSONObject(read(url));
+  }
+
+  static String read(String url) throws Exception {
     HttpsURLConnection c = (HttpsURLConnection) new URL(url).openConnection();
     c.setConnectTimeout(7500);
     c.setReadTimeout(8500);
@@ -24,7 +28,7 @@ final class Online {
           if (bytes.size() + n > 131072) throw new IOException();
           bytes.write(buf, 0, n);
         }
-        return new JSONObject(bytes.toString("UTF-8"));
+        return bytes.toString("UTF-8");
       }
     } finally {
       c.disconnect();

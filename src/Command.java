@@ -19,6 +19,7 @@ final class Command {
     WEATHER,
     AQI,
     ASK,
+    VOLUME, BLUETOOTH, GREETING, JOKE,
     UNKNOWN
   }
 
@@ -83,6 +84,40 @@ final class Command {
             .replaceFirst("^(next|previous) (track|song) please$", "$1");
     Command bad = new Command(Action.UNKNOWN);
     if (s.isEmpty() || s.length() > 180) return bad;
+    String controls = s.replace("वॉल्यूम","volume").replace("वॉल्युम","volume")
+        .replace("आवाज़","volume").replace("आवाज","volume").replace("ब्लूटूथ","bluetooth")
+        .replace("फ़ीसदी","%").replace("प्रतिशत","%").replace("परसेंट","%").replace("percent","%");
+    if (controls.matches(".*\\bvolume\\b.*")
+        && !s.matches("^(?:play|search|find|बजाओ|चलाओ) .*|.* (?:बजाओ|चलाओ|bajao|chalao)$")) {
+      Matcher percent = Pattern.compile("(?<![0-9])([0-9]{1,3})\\s*%(?![0-9])").matcher(controls);
+      boolean lower = controls.matches(".*(decrease|lower|down|reduce|कम|घटा).*");
+      boolean raise = controls.matches(".*(increase|raise|up|louder|बढ़ा|बढ़ा|बढा).*");
+      if (controls.matches(".*(unmute|म्यूट हटाओ).*")) return new Command(Action.VOLUME, 10, "step");
+      if (controls.matches(".*(mute|silent|म्यूट|शून्य).*")) return new Command(Action.VOLUME, 0, "");
+      if (percent.find()) {
+        int level = Integer.parseInt(percent.group(1));
+        if (level > 100 || percent.find()) return bad;
+        boolean relative = controls.matches(".*( by | से ).*") && (lower || raise);
+        return new Command(Action.VOLUME, relative && lower ? -level : level, relative ? "step" : "");
+      }
+      if (controls.matches(".*(full|maximum|max|फुल|पूरा).*")) return new Command(Action.VOLUME,100,"");
+      if (controls.matches(".*(half|आधा).*")) return new Command(Action.VOLUME,50,"");
+      if (raise != lower) return new Command(Action.VOLUME,lower ? -10 : 10,"step");
+      return bad;
+    }
+    if (controls.contains("bluetooth")) {
+      boolean on = controls.matches(".*(\\bon\\b|enable|चालू|ऑन|chalu).*");
+      boolean off = controls.matches(".*(\\boff\\b|disable|बंद|बन्द|ऑफ|band).*");
+      if (on != off) return new Command(Action.BLUETOOTH,on ? 1 : 0,"");
+    }
+    if (s.matches(".*(\\bjokes?\\b|चुटकुल|जोक|chutkula).*"))
+      return new Command(Action.JOKE,0,s.matches(".*(हिंदी|हिन्दी|hindi).*") ? "hi"
+          : s.matches(".*(english|अंग्रेजी|अंग्रेज़ी).*") ? "en"
+          : s.matches(".*[\\p{IsDevanagari}].*|.*chutkula.*") ? "hi" : "en");
+    if (s.matches("(?:hello|hi|hey|good morning|good evening|नमस्ते|नमस्कार)(?: saathi| साथी)?"))
+      return new Command(Action.GREETING,0,"hello");
+    if (s.matches("(?:how are you(?: doing)?|how is it going|कैसे हो|आप कैसे हैं|क्या हाल है|kaise ho)"))
+      return new Command(Action.GREETING,0,"how");
     Matcher question = Pattern.compile("^(?:ask|पूछो|पूछें|सवाल) (.+)$").matcher(s);
     if (question.matches()) return new Command(Action.ASK,0,question.group(1));
     if (s.matches("stop|dismiss|cancel|बंद करो|बन्द करो|रुको|band karo"))
@@ -141,7 +176,11 @@ final class Command {
     boolean timer = s.matches(".*(timer|टाइमर).*")
         || s.matches("^(?:set|start) (?:a |the )?time (?:for )?.+")
         || s.matches(".*(?:^| )टाइम(?: |$).*");
-    if (timer == alarm) return bad;
+    if (timer == alarm) {
+      if (s.matches("^(?:what|why|who|when|where|which|how|क्या|क्यों|कौन|कैसे|कहाँ|कब)(?: .+)$"))
+        return new Command(Action.ASK,0,s);
+      return bad;
+    }
     if (s.matches("(?:show |list |show my |list my )?alarms|मेरे अलार्म|अलार्म दिखाओ"))
       return new Command(Action.SHOW_ALARMS);
     String stopWords = "cancel|stop|dismiss|delete|off|बंद|बन्द|हटाओ|band|रोक|कैंसिल";
@@ -190,8 +229,8 @@ final class Command {
     }
     s = s.replace("a.m.", "am").replace("p.m.", "pm").replace("a m", "am").replace("p m", "pm");
     Matcher m = Pattern.compile("(?<!\\d)(\\d{1,2})(?:(?::| बजे | )(\\d{1,2}))?(?!\\d)").matcher(s);
+    boolean tomorrow = s.matches(".*(?:\\btomorrow\\b|\\btommor+ow\\b|(?:^| )कल(?: |$)|\\bkal\\b).*");
     if (!m.find()
-        || s.contains("tomorrow")
         || s.contains("daily")
         || s.contains("every")
         || s.contains("रोज")
@@ -199,7 +238,6 @@ final class Command {
         || s.contains("मिनट")
         || s.contains("second")
         || s.contains("hour")
-        || s.contains("कल")
         || s.contains("बाद")
         || (s.contains(" in ") && !s.contains("in the morning") && !s.contains("in the evening"))
         || s.contains("घंट")) return bad;
@@ -214,6 +252,6 @@ final class Command {
         || am && pm
         || ((am || pm) && (h < 1 || h > 12))) return bad;
     if (pm || am) h = h % 12 + (pm ? 12 : 0);
-    return new Command(Action.ALARM, h * 60 + min, "");
+    return new Command(Action.ALARM, h * 60 + min, tomorrow ? "tomorrow" : "");
   }
 }
